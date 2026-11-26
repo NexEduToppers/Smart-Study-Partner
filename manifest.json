@@ -1,0 +1,10 @@
+{
+  "name": "Smart Study Partner",
+  "short_name": "Study Partner",
+  "description": "A learning and parent monitoring space",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#173b65",
+  "icons": []
+}

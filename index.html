@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173b65">
+  <meta name="description" content="Smart Study Partner - a simple learning and parent monitoring space.">
+  <title>Smart Study Partner</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" id="brandHome" aria-label="Smart Study Partner home">
+        <span class="brand-mark">✦</span>
+        <span><strong>Smart Study Partner</strong><small>Learn · Practise · Improve</small></span>
+      </a>
+      <div class="top-actions">
+        <span class="class-pill">Class 4</span>
+        <button class="icon-btn" id="helpBtn" aria-label="Help">?</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="welcomeView" class="welcome-layout">
+        <div class="welcome-copy">
+          <span class="eyebrow">YOUR PERSONAL LEARNING SPACE</span>
+          <h1>Small steps.<br><span>Big achievements.</span></h1>
+          <p>A simple place for children to learn and for parents to follow their study progress.</p>
+          <div class="welcome-points">
+            <span>✓ Daily study plan</span><span>✓ Practice & tests</span><span>✓ Parent progress view</span>
+          </div>
+        </div>
+        <div class="entry-card">
+          <div class="entry-icon">📚</div>
+          <h2>Welcome!</h2>
+          <p>How would you like to enter?</p>
+          <button class="primary-btn full" id="parentEntry">I am a Parent <span>→</span></button>
+          <button class="secondary-btn full" id="childEntry">I am a Child <span>→</span></button>
+          <p class="tiny-note">Demo preview · Secure account linking will be connected in the Firebase setup phase.</p>
+        </div>
+      </section>
+
+      <section id="parentView" class="dashboard hidden">
+        <div class="page-heading">
+          <div><span class="eyebrow">PARENT SPACE</span><h1>Parent Dashboard</h1><p>Keep track of learning, practice and progress.</p></div>
+          <button class="outline-btn" data-home>← Home</button>
+        </div>
+        <div class="summary-grid">
+          <article class="stat-card blue"><span class="stat-icon">📅</span><div><small>Today's activities</small><strong id="parentPlanned">12</strong></div></article>
+          <article class="stat-card green"><span class="stat-icon">✓</span><div><small>Completed</small><strong id="parentCompleted">0</strong></div></article>
+          <article class="stat-card amber"><span class="stat-icon">⏱</span><div><small>Study time</small><strong id="parentStudyTime">0 min</strong></div></article>
+          <article class="stat-card violet"><span class="stat-icon">🏆</span><div><small>Stars earned</small><strong id="parentStars">0</strong></div></article>
+        </div>
+        <div class="content-grid">
+          <section class="panel">
+            <div class="panel-heading"><div><h2>Child Profiles</h2><p>Each child gets a separate profile and unique linking QR.</p></div><button class="primary-btn compact" id="addChildBtn">＋ Add child</button></div>
+            <div id="childrenList" class="children-list"></div>
+            <div id="emptyChildren" class="empty-state"><span>👨‍👧</span><strong>No child profile yet</strong><p>Add a child profile to prepare device linking.</p></div>
+            <div class="whatsapp-settings">
+              <label for="parentWhatsapp">Parent WhatsApp number</label>
+              <div class="whatsapp-number-row"><input id="parentWhatsapp" type="tel" inputmode="numeric" maxlength="16" placeholder="e.g. 9876543210"><button class="primary-btn compact" id="saveWhatsapp">Save number</button></div>
+              <p>Children will use this number to send homework photos. Enter a 10-digit Indian mobile number or include the country code.</p>
+              <span id="whatsappSaveNote" class="settings-note" aria-live="polite"></span>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><div><h2>Today's overview</h2><p>Sample schedule for the first setup.</p></div></div>
+            <div id="parentTimetable" class="schedule-list"></div>
+            <p class="sync-note">Demo mode: Parent and Child views share data in this browser only. Separate phones will sync after Firebase is connected. The app records the WhatsApp button click, not whether a photo was actually sent.</p>
+          </section>
+        </div>
+      </section>
+
+      <section id="childView" class="dashboard hidden">
+        <div class="page-heading">
+          <div><span class="eyebrow">MY LEARNING SPACE</span><h1>Hello, Learner! 👋</h1><p>Ready to make today a great learning day?</p></div>
+          <button class="outline-btn" data-home>← Home</button>
+        </div>
+        <div class="child-hero">
+          <div><span class="eyebrow light">TODAY'S GOAL</span><h2>Learn something new today.</h2><p>One activity at a time. You can do it!</p></div>
+          <div class="hero-illustration">🎒📖⭐</div>
+        </div>
+        <div class="summary-grid child-stats">
+          <article class="stat-card blue"><span class="stat-icon">📘</span><div><small>Activities planned</small><strong id="childPlanned">12</strong></div></article>
+          <article class="stat-card green"><span class="stat-icon">✅</span><div><small>Completed</small><strong id="childCompleted">0</strong></div></article>
+          <article class="stat-card violet"><span class="stat-icon">⭐</span><div><small>My stars</small><strong id="childStars">0</strong></div></article>
+        </div>
+        <div class="learning-grid">
+          <article class="learning-card"><span class="subject-icon math">➗</span><h3>Mathematics</h3><p>Numbers, shapes and problem solving</p><button class="text-btn">Open learning →</button></article>
+          <article class="learning-card"><span class="subject-icon english">🔤</span><h3>English</h3><p>Reading, grammar and sentence making</p><button class="text-btn">Open learning →</button></article>
+          <article class="learning-card"><span class="subject-icon hindi">अ</span><h3>Hindi</h3><p>पठन, व्याकरण और लेखन</p><button class="text-btn">Open learning →</button></article>
+          <article class="learning-card"><span class="subject-icon evs">🌱</span><h3>EVS & GK</h3><p>Explore the world around you</p><button class="text-btn">Open learning →</button></article>
+        </div>
+        <section class="panel child-link-panel timetable-panel">
+          <div class="panel-heading"><div><h2>My Daily Timetable</h2><p>2:00 PM – 8:00 PM · Start an activity, send its photo on WhatsApp, then submit it for parent verification.</p></div><span class="today-date" id="todayDate"></span></div>
+          <div class="study-progress"><div class="progress-track"><span id="progressFill"></span></div><strong id="progressLabel">0% completed</strong></div>
+          <div id="childTimetable" class="child-timetable"></div>
+        </section>
+      </section>
+    </main>
+
+    <footer><span>Smart Study Partner</span><span>Independent learning platform · Demo version</span></footer>
+  </div>
+
+  <dialog id="childDialog" class="modal">
+    <form method="dialog" id="childForm">
+      <button class="modal-close" value="cancel" aria-label="Close">×</button>
+      <span class="eyebrow">NEW PROFILE</span><h2>Add a child</h2>
+      <label for="childName">Child's name</label><input id="childName" required maxlength="40" placeholder="Enter child's name">
+      <label for="childClass">Class</label><select id="childClass"><option>Class 4</option><option>Class 5</option><option>Class 6</option></select>
+      <div class="modal-actions"><button class="secondary-btn" value="cancel">Cancel</button><button class="primary-btn" id="saveChildBtn" value="default">Create profile</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="taskDialog" class="modal task-modal">
+    <form method="dialog" id="taskForm">
+      <button class="modal-close" value="cancel" aria-label="Close">×</button>
+      <span class="eyebrow">PARENT STUDY PLANNER</span>
+      <h2 id="taskDialogHeading">Assign today's work</h2>
+      <p id="taskDialogActivity" class="task-dialog-subtitle"></p>
+      <label for="taskDate">Study date</label><input id="taskDate" type="date" required>
+      <label for="taskTitle">Chapter / Topic</label><input id="taskTitle" maxlength="120" placeholder="e.g. Fractions – Basic Concepts" required>
+      <label for="taskInstructions">What should the child do?</label><textarea id="taskInstructions" rows="4" maxlength="1200" placeholder="Write pages, exercise, question numbers, practice or revision instructions..." required></textarea>
+      <label for="taskLink">Learning link (optional)</label><input id="taskLink" type="url" placeholder="https://...">
+      <p class="tiny-note">Parent-assigned work takes priority over the automatic task for this date and this timetable box only. Automatic planning will become active after the Class 4 syllabus and topic database are prepared.</p>
+      <div class="modal-actions task-modal-actions">
+        <button class="secondary-btn" type="button" id="removeTaskBtn">Remove parent work</button>
+        <button class="secondary-btn" value="cancel">Cancel</button>
+        <button class="primary-btn" id="saveTaskBtn" value="default">Save work</button>
+      </div>
+      <span id="taskSaveNote" class="settings-note" aria-live="polite"></span>
+    </form>
+  </dialog>
+
+  <dialog id="qrDialog" class="modal qr-modal">
+    <form method="dialog">
+      <button class="modal-close" value="close" aria-label="Close">×</button>
+      <span class="eyebrow">DEVICE LINKING PREVIEW</span><h2 id="qrChildName">Link child device</h2>
+      <p>This is a prototype linking code. Live one-time QR verification will be enabled with Firebase.</p>
+      <div class="qr-placeholder"><div class="qr-pattern">▦</div></div>
+      <div class="link-code" id="linkCode">DEMO-000000</div>
+      <p class="tiny-note">Do not use this demo code for real account security. In the live version it will expire and require Parent approval.</p>
+    </form>
+  </dialog>
+
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
