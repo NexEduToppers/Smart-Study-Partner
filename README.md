@@ -32,3 +32,10 @@ The app records the WhatsApp button click, not whether a photo/message was actua
 
 ## Run locally
 Extract the ZIP and open `index.html`. For PWA/service-worker testing, serve the folder over HTTPS or localhost.
+
+## PWA installation
+- The app includes a web app manifest, 192px/512px app icons, a maskable icon, and a registered service worker.
+- Deploy the folder to an HTTPS site (GitHub Pages provides HTTPS), then open the site in Chrome on Android.
+- In Chrome, use the browser menu and choose **Install app** or **Add to Home screen** (the wording can vary by Chrome version).
+- The service worker caches the app shell so the interface can open offline after the first successful online visit. Firebase/cloud features will still require an internet connection once they are integrated.
+- This PWA update does not add Firebase or change the current localStorage data model. Parent/Child data on separate devices will not sync until Firebase is implemented.

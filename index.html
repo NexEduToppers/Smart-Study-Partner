@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#173b65">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Study Partner">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
   <meta name="description" content="Smart Study Partner - a simple learning and parent monitoring space.">
   <title>Smart Study Partner</title>
   <link rel="manifest" href="manifest.json">
@@ -146,5 +152,14 @@
   </dialog>
 
   <script src="assets/js/app.js"></script>
+  <script>
+    // Register the PWA service worker only on secure origins (HTTPS or localhost).
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./service-worker.js", { scope: "./" })
+          .catch((error) => console.warn("PWA service worker registration failed:", error));
+      });
+    }
+  </script>
 </body>
 </html>
