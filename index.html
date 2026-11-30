@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -44,14 +45,90 @@
           <p>How would you like to enter?</p>
           <button class="primary-btn full" id="parentEntry">I am a Parent <span>→</span></button>
           <button class="secondary-btn full" id="childEntry">I am a Child <span>→</span></button>
-          <p class="tiny-note">Demo preview · Secure account linking will be connected in the Firebase setup phase.</p>
+          <p class="tiny-note">Parent और Child अलग-अलग devices से secure link code द्वारा जुड़ेंगे.</p>
+        </div>
+      </section>
+
+      <!-- Parent Login -->
+      <section id="parentLoginView" class="auth-layout hidden">
+        <div class="auth-card">
+          <span class="eyebrow">PARENT ACCOUNT</span>
+          <h1>Parent Login</h1>
+          <p class="auth-intro">Sign in to continue to your Parent Dashboard.</p>
+          <form id="loginForm" class="auth-form">
+            <label for="loginEmail">Email address</label>
+            <input id="loginEmail" type="email" autocomplete="username" placeholder="Enter your email" required>
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+            <button class="primary-btn full" id="loginBtn" type="submit">Login</button>
+            <p id="loginMessage" class="auth-message" aria-live="polite"></p>
+          </form>
+          <button class="auth-link" id="forgotPasswordLink" type="button">Forgot Password?</button>
+          <p class="auth-bottom">New parent? <button class="auth-link inline-link" id="openRegister" type="button">Create an account</button></p>
+          <button class="outline-btn full auth-home-btn" data-home type="button">← Home</button>
+        </div>
+      </section>
+
+      <!-- Parent Registration -->
+      <section id="parentRegisterView" class="auth-layout hidden">
+        <div class="auth-card">
+          <span class="eyebrow">CREATE PARENT ACCOUNT</span>
+          <h1>Registration</h1>
+          <p class="auth-intro">Create your account to manage your child's learning.</p>
+          <form id="registerForm" class="auth-form">
+            <label for="registerName">Parent name</label>
+            <input id="registerName" type="text" maxlength="60" autocomplete="name" placeholder="Enter your name" required>
+            <label for="registerEmail">Email address</label>
+            <input id="registerEmail" type="email" autocomplete="email" placeholder="Enter your email" required>
+            <label for="registerPassword">Password</label>
+            <input id="registerPassword" type="password" minlength="6" autocomplete="new-password" placeholder="Create password (minimum 6 characters)" required>
+            <label for="confirmPassword">Confirm password</label>
+            <input id="confirmPassword" type="password" minlength="6" autocomplete="new-password" placeholder="Enter password again" required>
+            <button class="primary-btn full" id="registerBtn" type="submit">Create Account</button>
+            <p id="registerMessage" class="auth-message" aria-live="polite"></p>
+          </form>
+          <p class="auth-bottom">Already registered? <button class="auth-link inline-link" id="openLogin" type="button">Login</button></p>
+          <button class="outline-btn full auth-home-btn" data-home type="button">← Home</button>
+        </div>
+      </section>
+
+      <!-- Email Verification -->
+      <section id="parentVerifyView" class="auth-layout hidden">
+        <div class="auth-card">
+          <span class="eyebrow">EMAIL VERIFICATION</span>
+          <h1>Verify your email</h1>
+          <p class="auth-intro">A verification link has been sent to your registered email address. Please open your email and verify your account.</p>
+          <p id="verifyEmailAddress" class="verify-email-address"></p>
+          <button class="primary-btn full" id="checkVerificationBtn" type="button">I Have Verified – Continue</button>
+          <button class="secondary-btn full" id="resendVerificationBtn" type="button">Resend Verification Email</button>
+          <p id="verifyMessage" class="auth-message" aria-live="polite"></p>
+          <button class="auth-link" id="verifyBackToLogin" type="button">Back to Login</button>
+        </div>
+      </section>
+
+      <!-- Forgot Password -->
+      <section id="parentForgotView" class="auth-layout hidden">
+        <div class="auth-card">
+          <span class="eyebrow">ACCOUNT RECOVERY</span>
+          <h1>Forgot Password?</h1>
+          <p class="auth-intro">Enter your registered email address. We will send you a password reset link.</p>
+          <form id="forgotForm" class="auth-form">
+            <label for="forgotEmail">Email address</label>
+            <input id="forgotEmail" type="email" autocomplete="email" placeholder="Enter your registered email" required>
+            <button class="primary-btn full" id="resetPasswordBtn" type="submit">Send Reset Link</button>
+            <p id="forgotMessage" class="auth-message" aria-live="polite"></p>
+          </form>
+          <button class="auth-link" id="forgotBackToLogin" type="button">← Back to Login</button>
         </div>
       </section>
 
       <section id="parentView" class="dashboard hidden">
         <div class="page-heading">
           <div><span class="eyebrow">PARENT SPACE</span><h1>Parent Dashboard</h1><p>Keep track of learning, practice and progress.</p></div>
-          <button class="outline-btn" data-home>← Home</button>
+          <div class="parent-heading-actions">
+            <button class="outline-btn" data-home>← Home</button>
+            <button class="outline-btn" id="logoutBtn" type="button">Logout</button>
+          </div>
         </div>
         <div class="summary-grid">
           <article class="stat-card blue"><span class="stat-icon">📅</span><div><small>Today's activities</small><strong id="parentPlanned">12</strong></div></article>
@@ -61,7 +138,7 @@
         </div>
         <div class="content-grid">
           <section class="panel">
-            <div class="panel-heading"><div><h2>Child Profiles</h2><p>Each child gets a separate profile and unique linking QR.</p></div><button class="primary-btn compact" id="addChildBtn">＋ Add child</button></div>
+            <div class="panel-heading"><div><h2>Child Profiles</h2><p>हर Child के लिए अलग profile और one-time device link code.</p></div><button class="primary-btn compact" id="addChildBtn">＋ Add child</button></div>
             <div id="childrenList" class="children-list"></div>
             <div id="emptyChildren" class="empty-state"><span>👨‍👧</span><strong>No child profile yet</strong><p>Add a child profile to prepare device linking.</p></div>
             <div class="whatsapp-settings">
@@ -74,7 +151,7 @@
           <section class="panel">
             <div class="panel-heading"><div><h2>Today's overview</h2><p>Sample schedule for the first setup.</p></div></div>
             <div id="parentTimetable" class="schedule-list"></div>
-            <p class="sync-note">Demo mode: Parent and Child views share data in this browser only. Separate phones will sync after Firebase is connected. The app records the WhatsApp button click, not whether a photo was actually sent.</p>
+            <p class="sync-note">Cloud sync: Parent और Child के अलग-अलग devices पर assignments और progress sync होते हैं। WhatsApp button का उपयोग रिकॉर्ड होता है, photo भेजे जाने की पुष्टि नहीं।</p>
           </section>
         </div>
       </section>
@@ -107,7 +184,7 @@
       </section>
     </main>
 
-    <footer><span>Smart Study Partner</span><span>Independent learning platform · Demo version</span></footer>
+    <footer><span>Smart Study Partner</span><span>Independent learning platform · Secure family learning space</span></footer>
   </div>
 
   <dialog id="childDialog" class="modal">
@@ -144,12 +221,33 @@
     <form method="dialog">
       <button class="modal-close" value="close" aria-label="Close">×</button>
       <span class="eyebrow">DEVICE LINKING PREVIEW</span><h2 id="qrChildName">Link child device</h2>
-      <p>This is a prototype linking code. Live one-time QR verification will be enabled with Firebase.</p>
-      <div class="qr-placeholder"><div class="qr-pattern">▦</div></div>
-      <div class="link-code" id="linkCode">DEMO-000000</div>
-      <p class="tiny-note">Do not use this demo code for real account security. In the live version it will expire and require Parent approval.</p>
+      <p>Child के device पर “I am a Child” दबाकर नीचे दिया गया one-time code दर्ज करें। यह code 10 मिनट में expire होगा और Parent approval जरूरी है।</p>
+      <div class="link-code" id="linkCode">CODE WILL APPEAR HERE</div>
+      <p class="tiny-note">यह QR नहीं, सुरक्षित one-time text code है। इसे केवल अपने Child के device पर दर्ज करें।</p>
     </form>
   </dialog>
+
+  <!-- Firebase Authentication SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyBedOiWNzhLOSvoF72PZP4xKyYC9kM1jRA",
+      authDomain: "ismart-study-partner.firebaseapp.com",
+      projectId: "ismart-study-partner",
+      storageBucket: "ismart-study-partner.firebasestorage.app",
+      messagingSenderId: "372062755020",
+      appId: "1:372062755020:web:5d202d9dc813404dac0a69"
+    };
+
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+    window.sspAuth = firebase.auth();
+    window.sspDb = firebase.firestore();
+    window.sspAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+  </script>
 
   <script src="assets/js/app.js"></script>
   <script>
