@@ -246,7 +246,9 @@
     }
     window.sspAuth = firebase.auth();
     window.sspDb = firebase.firestore();
-    window.sspAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    window.sspAuthPersistence = window.sspAuth.setPersistence(
+  firebase.auth.Auth.Persistence.LOCAL
+);
   </script>
 
   <script src="assets/js/app.js"></script>
