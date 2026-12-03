@@ -24,7 +24,7 @@
         <span><strong>Smart Study Partner</strong><small>Learn · Practise · Improve</small></span>
       </a>
       <div class="top-actions">
-        <span class="class-pill">Class 4</span>
+        <span class="class-pill" id="topClassPill">Class 4</span>
         <button class="icon-btn" id="helpBtn" aria-label="Help">?</button>
       </div>
     </header>
@@ -139,6 +139,7 @@
         <div class="content-grid">
           <section class="panel">
             <div class="panel-heading"><div><h2>Child Profiles</h2><p>हर Child के लिए अलग profile और one-time device link code.</p></div><button class="primary-btn compact" id="addChildBtn">＋ Add child</button></div>
+            <button class="primary-btn compact timetable-maker-btn" id="openTimetableEditor" type="button">Make Your Own Timetable</button>
             <div id="childrenList" class="children-list"></div>
             <div id="emptyChildren" class="empty-state"><span>👨‍👧</span><strong>No child profile yet</strong><p>Add a child profile to prepare device linking.</p></div>
             <div class="whatsapp-settings">
@@ -192,8 +193,26 @@
       <button class="modal-close" value="cancel" aria-label="Close">×</button>
       <span class="eyebrow">NEW PROFILE</span><h2>Add a child</h2>
       <label for="childName">Child's name</label><input id="childName" required maxlength="40" placeholder="Enter child's name">
-      <label for="childClass">Class</label><select id="childClass"><option>Class 4</option><option>Class 5</option><option>Class 6</option></select>
+      <label for="childClass">Class</label><select id="childClass"><option>Class 1</option><option>Class 2</option><option>Class 3</option><option selected>Class 4</option><option>Class 5</option><option>Class 6</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option><option>Class 11</option><option>Class 12</option></select>
       <div class="modal-actions"><button class="secondary-btn" value="cancel">Cancel</button><button class="primary-btn" id="saveChildBtn" value="default">Create profile</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="timetableDialog" class="modal timetable-modal">
+    <form method="dialog" id="timetableForm">
+      <button class="modal-close" value="cancel" aria-label="Close">×</button>
+      <span class="eyebrow">PARENT TIMETABLE SETTINGS</span>
+      <h2>Make Your Own Timetable</h2>
+      <label for="timetableChildSelect">Select Child</label><select id="timetableChildSelect" required></select>
+      <label for="timetableClassSelect">Child's Class</label><select id="timetableClassSelect"><option>Class 1</option><option>Class 2</option><option>Class 3</option><option>Class 4</option><option>Class 5</option><option>Class 6</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option><option>Class 11</option><option>Class 12</option></select>
+      <div class="timetable-mode-actions"><button class="secondary-btn" type="button" id="commonModeBtn">Same Timetable Every Day</button><button class="secondary-btn" type="button" id="daywiseModeBtn">Different Timetable for Each Day</button></div>
+      <p class="tiny-note" id="timetableModeNote">एक common timetable पूरे सप्ताह लागू होगा।</p>
+      <div id="timetableDayTabs" class="timetable-day-tabs hidden"></div>
+      <div id="timetableRows" class="timetable-rows"></div>
+      <div class="timetable-editor-actions"><button class="secondary-btn" type="button" id="addTimetableSlot">＋ Add Subject / Activity</button><button class="secondary-btn" type="button" id="resetDayTimetable">Reset Day to Common</button></div>
+      <p class="tiny-note">हर activity का Start Time और End Time भरें। एक ही समय में दो activities नहीं रखी जा सकतीं।</p>
+      <div class="modal-actions"><button class="secondary-btn" type="button" id="restoreDefaultTimetable">Restore Default Timetable</button><button class="secondary-btn" value="cancel">Close</button><button class="primary-btn" type="button" id="saveCustomTimetable">Save Timetable</button></div>
+      <span id="timetableSaveNote" class="settings-note" aria-live="polite"></span>
     </form>
   </dialog>
 
