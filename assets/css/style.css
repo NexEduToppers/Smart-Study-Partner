@@ -195,3 +195,24 @@
 /* Cloud device-link status */
 .child-cloud-status{font-size:10px;color:var(--green);font-weight:700;white-space:nowrap}
 @media(max-width:560px){.child-row{flex-wrap:wrap}.child-cloud-status{margin-left:54px}.child-row .small-btn{margin-left:auto}}
+
+/* Custom timetable editor - extends the existing modal and button styles */
+.timetable-maker-btn{margin:12px 0 4px}
+.timetable-mode-actions,.timetable-editor-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.timetable-mode-actions .active,.timetable-day-tabs .active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.timetable-day-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.timetable-rows{display:flex;flex-direction:column;gap:9px;margin:12px 0;max-height:42vh;overflow:auto;padding:2px}
+.timetable-edit-row{display:grid;grid-template-columns:minmax(130px,1.4fr) minmax(130px,1fr) minmax(105px,.8fr) minmax(105px,.8fr) auto;gap:7px;align-items:center}
+.timetable-edit-row input,.timetable-edit-row select,.timetable-modal form>select{min-width:0;width:100%;padding:10px;border:1px solid #dce4ef;border-radius:9px;font:inherit;font-size:12px;background:#fff}
+.timetable-delete{padding:9px 10px}
+.timetable-modal{width:min(860px,calc(100% - 24px));max-width:860px}
+.timetable-modal form{max-height:85vh;overflow:auto}
+.timetable-modal .modal-actions{flex-wrap:wrap}
+.timetable-manage-btn{background:#edf4ff;color:var(--blue)}
+@media(max-width:650px){
+ .timetable-edit-row{grid-template-columns:1fr 1fr;}
+ .timetable-edit-row .timetable-name,.timetable-edit-row .timetable-subject{grid-column:span 1}
+ .timetable-edit-row .timetable-delete{grid-column:span 2;justify-self:end}
+ .timetable-modal{padding:18px}
+ .timetable-mode-actions>*{flex:1 1 100%}
+}
