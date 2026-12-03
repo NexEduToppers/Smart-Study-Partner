@@ -11,6 +11,13 @@ let cloudUnsubscribers = [];
 let childCloudUnsubscribers = [];
 let cloudReady = false;
 let applyingCloudSnapshot = false;
+let authStateReadyResolve;
+
+const authStateReady = new Promise(resolve => {
+  authStateReadyResolve = resolve;
+});
+
+let childResumePromise = null;
 
 function clearCloudListeners() {
   cloudUnsubscribers.forEach(unsub => { try { unsub(); } catch {} });
@@ -45,6 +52,55 @@ function linkedChildInfo() {
 function setLinkedChildInfo(value) {
   localStorage.setItem(CHILD_LINK_KEY, JSON.stringify(value));
 }
+
+async function resumeApprovedChildSession() {
+  if (childResumePromise) {
+    return childResumePromise;
+  }
+
+  childResumePromise = (async () => {
+    const user = auth.currentUser;
+
+    if (!user || !user.isAnonymous) {
+      return false;
+    }
+
+    const info = linkedChildInfo();
+
+    if (
+      !info ||
+      !info.parentUid ||
+      !info.childId ||
+      info.status !== "approved"
+    ) {
+      return false;
+    }
+
+    cloudRole = "child";
+    cloudFamily = info.parentUid;
+    cloudChildId = info.childId;
+
+    try {
+      const activated = await activateChildCloud();
+
+      if (activated === true) {
+        return true;
+      }
+
+      return null;
+    } catch (error) {
+      console.error("Child session restore error:", error);
+      return null;
+    }
+  })();
+
+  try {
+    return await childResumePromise;
+  } finally {
+    childResumePromise = null;
+  }
+}
+
 function activeParentUid() {
   return cloudRole === "parent" && auth.currentUser ? auth.currentUser.uid : null;
 }
@@ -341,26 +397,44 @@ $("logoutBtn").addEventListener("click", async () => {
   }
 });
 
+
 // Firebase session monitoring
 if (auth) {
-  auth.onAuthStateChanged(user => {
-    if (!user) {
-      cloudRole = null; cloudFamily = null; cloudChildId = null; cloudReady = false; clearCloudListeners();
-      if ($("parentView") && !$("parentView").classList.contains("hidden")) showView("welcomeView");
-      return;
+  auth.onAuthStateChanged(async user => {
+
+    // Firebase की पहली Auth स्थिति मिलने पर प्रतीक्षा पूरी करें
+    if (authStateReadyResolve) {
+      const resolveAuth = authStateReadyResolve;
+      authStateReadyResolve = null;
+      resolveAuth(user);
     }
-    if (user.isAnonymous) {
-      const info = linkedChildInfo();
-      if (info?.parentUid && info?.childId && info.status === "approved") {
-        cloudRole="child"; cloudFamily=info.parentUid; cloudChildId=info.childId;
-        activateChildCloud().then(() => showView("childView"));
-      } else {
+
+    if (!user) {
+      cloudRole = null;
+      cloudFamily = null;
+      cloudChildId = null;
+      cloudReady = false;
+      clearCloudListeners();
+
+      if ($("parentView") && !$("parentView").classList.contains("hidden")) {
         showView("welcomeView");
       }
       return;
     }
+
+    if (user.isAnonymous) {
+      const resumed = await resumeApprovedChildSession();
+
+      if (resumed === true) {
+        showView("childView");
+      } else if (resumed === false) {
+        showView("welcomeView");
+      }
+      return;
+    }
+
     if (user.emailVerified) {
-      cloudRole="parent";
+      cloudRole = "parent";
       activateParentCloud().then(() => showView("parentView"));
     } else {
       $("verifyEmailAddress").textContent = user.email || "";
@@ -408,6 +482,11 @@ function renderChildren() {
 
     meta.append(name, cls);
 
+    const manage = document.createElement("button");
+    manage.className = "small-btn timetable-manage-btn";
+    manage.textContent = "Manage";
+    manage.addEventListener("click", () => { cloudChildId = child.id; activateChildCloud().then(() => openTimetableEditorFor(child)); });
+
     const link = document.createElement("button");
     link.className = "small-btn";
     link.textContent = child.childUid ? "Re-link device" : "Link device";
@@ -415,7 +494,7 @@ function renderChildren() {
     const status = document.createElement("small");
     status.className = "child-cloud-status";
     status.textContent = child.childUid ? "Device linked" : "Not linked";
-    row.append(avatar, meta, status, link);
+    row.append(avatar, meta, status, manage, link);
     $("childrenList").append(row);
   });
 }
@@ -472,60 +551,127 @@ async function showLinkPreview(child) {
   } catch (error) { cloudError(error,"Secure link code नहीं बन पाया।"); }
 }
 
+
 async function joinChildDevice() {
   if (!CLOUD_ENABLED) {
     alert("Firebase Firestore SDK load नहीं हुआ। Page refresh करें और Firebase setup जाँचें।");
     return;
   }
-  const code = (window.prompt("Parent Dashboard से मिला 24-character one-time link code दर्ज करें:") || "").trim().toUpperCase();
-  if (!code) return;
-  if (!/^[A-F0-9]{24}$/.test(code)) {
-    alert("Link code सही नहीं है। Parent से नया code लें।");
-    return;
-  }
+
   try {
+    if (window.sspAuthPersistence) {
+      await window.sspAuthPersistence;
+    }
+
+    await authStateReady;
+
     let user = auth.currentUser;
-    if (!user || !user.isAnonymous) {
-      if (user && !user.isAnonymous) {
-        alert("यह device Parent account में login है। Child linking के लिए अलग device या Parent से logout करके आगे बढ़ें।");
-        return;
-      }
+
+    if (user && !user.isAnonymous) {
+      alert("यह device Parent account में login है। Child linking के लिए अलग device या Parent से logout करके आगे बढ़ें।");
+      return;
+    }
+
+    if (!user) {
       const credential = await auth.signInAnonymously();
       user = credential.user;
     }
+
+    const resumed = await resumeApprovedChildSession();
+
+    if (resumed === true) {
+      showView("childView");
+      return;
+    }
+
+    if (resumed === null) {
+      alert("पहले से linked Child session की जाँच अभी पूरी नहीं हो पाई। Internet connection जाँचकर दोबारा प्रयास करें।");
+      return;
+    }
+
+    const code = (window.prompt("Parent Dashboard से मिला 24-character one-time link code दर्ज करें:") || "").trim().toUpperCase();
+
+    if (!code) return;
+
+    if (!/^[A-F0-9]{24}$/.test(code)) {
+      alert("Link code सही नहीं है। Parent से नया code लें।");
+      return;
+    }
+
     const inviteRef = db.collection("linkCodes").doc(code);
     const inviteSnap = await inviteRef.get();
-    if (!inviteSnap.exists) throw new Error("Link code नहीं मिला या expire हो चुका है।");
+
+    if (!inviteSnap.exists) {
+      throw new Error("Link code नहीं मिला या expire हो चुका है।");
+    }
+
     const invite = inviteSnap.data();
-    if (invite.status !== "open" || !invite.expiresAt || invite.expiresAt.toDate() <= new Date()) {
+
+    if (
+      invite.status !== "open" ||
+      !invite.expiresAt ||
+      invite.expiresAt.toDate() <= new Date()
+    ) {
       throw new Error("यह link code expire या पहले इस्तेमाल हो चुका है। Parent से नया code लें।");
     }
+
     await db.collection("linkRequests").doc(user.uid).set({
-      childUid:user.uid, parentUid:invite.parentUid, childId:invite.childId,
-      childName:invite.childName, inviteCode:code, status:"pending",
-      requestedAt:firebase.firestore.FieldValue.serverTimestamp()
+      childUid: user.uid,
+      parentUid: invite.parentUid,
+      childId: invite.childId,
+      childName: invite.childName,
+      inviteCode: code,
+      status: "pending",
+      requestedAt: firebase.firestore.FieldValue.serverTimestamp()
     });
-    setLinkedChildInfo({parentUid:invite.parentUid, childId:invite.childId, childName:invite.childName, status:"pending"});
+
+    setLinkedChildInfo({
+      parentUid: invite.parentUid,
+      childId: invite.childId,
+      childName: invite.childName,
+      status: "pending"
+    });
+
     alert("Link request Parent को भेज दी गई है। Parent Dashboard में approval के बाद Child Dashboard खुलेगा।");
+
     watchChildLinkRequest(user.uid);
+
   } catch (error) {
-    cloudError(error,"Child device link नहीं हो पाया।");
+    cloudError(error, "Child device link नहीं हो पाया।");
   }
 }
+
 
 function watchChildLinkRequest(uid) {
   clearCloudListeners();
   const unsub = db.collection("linkRequests").doc(uid).onSnapshot(async snap => {
     if (!snap.exists) return;
     const request = snap.data();
-    if (request.status === "approved") {
-      const info = {parentUid:request.parentUid, childId:request.childId, childName:request.childName, status:"approved"};
-      setLinkedChildInfo(info);
-      clearCloudListeners();
-      cloudRole = "child"; cloudFamily = info.parentUid; cloudChildId = info.childId;
-      await activateChildCloud();
-      showView("childView");
-    } else if (request.status === "rejected") {
+
+if (request.status === "approved") {
+  const info = {
+    parentUid: request.parentUid,
+    childId: request.childId,
+    childName: request.childName,
+    status: "approved"
+  };
+
+  setLinkedChildInfo(info);
+  clearCloudListeners();
+
+  cloudRole = "child";
+  cloudFamily = info.parentUid;
+  cloudChildId = info.childId;
+
+  const activated = await activateChildCloud();
+
+  if (activated === true) {
+    showView("childView");
+  } else {
+    alert("Parent ने linking approve कर दी है, लेकिन Child Dashboard अभी load नहीं हो पाया। Internet connection जाँचकर दोबारा प्रयास करें।");
+  }
+}
+else if (request.status === "rejected") {
       localStorage.removeItem(CHILD_LINK_KEY);
       alert("Parent ने device linking request स्वीकार नहीं की। Parent से नया code लें।");
     }
@@ -572,7 +718,7 @@ async function approveChildLink(uid, req) {
 
 
 // Existing 12 timetable activities are intentionally preserved exactly as supplied.
-const activities = [
+const defaultActivities = [
   ["2:00–2:30 PM","School homework","Homework"],
   ["2:30–3:00 PM","Mathematics","Mathematics"],
   ["3:00–3:15 PM","Short break","Break"],
@@ -586,6 +732,63 @@ const activities = [
   ["6:15–7:00 PM","Practice worksheet / revision","Practice"],
   ["7:00–8:00 PM","Creative learning & daily recap","Revision"]
 ];
+
+let activities = defaultActivities.map((row, i) => [...row, `default-${String(i+1).padStart(2,"0")}`]);
+let customTimetable = null;
+let currentChildClass = "Class 4";
+let timetableEditMode = "common";
+let timetableEditDay = "Monday";
+let timetableDraftCommon = [];
+let timetableDraftDays = {};
+let timetableTargetChildId = null;
+const WEEK_DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const CLASS_SUBJECTS = {
+  "Class 1":["English","Hindi","Mathematics","EVS","Art","Reading","Writing","Homework","Break"],
+  "Class 2":["English","Hindi","Mathematics","EVS","Art","Reading","Writing","Homework","Break"],
+  "Class 3":["English","Hindi","Mathematics","EVS","GK","Art","Reading","Writing","Homework","Break"],
+  "Class 4":["English","Hindi","Mathematics","EVS & GK","Reading","Writing","Homework","Practice","Revision","Break"],
+  "Class 5":["English","Hindi","Mathematics","EVS","GK","Reading","Writing","Homework","Practice","Revision","Break"],
+  "Class 6":["English","Hindi","Mathematics","Science","Social Science","Sanskrit","GK","Reading","Writing","Homework","Break"],
+  "Class 7":["English","Hindi","Mathematics","Science","Social Science","Sanskrit","GK","Reading","Writing","Homework","Break"],
+  "Class 8":["English","Hindi","Mathematics","Science","Social Science","Sanskrit","GK","Reading","Writing","Homework","Break"],
+  "Class 9":["English","Hindi","Mathematics","Science","Social Science","IT","Retail","Homework","Revision","Break"],
+  "Class 10":["English","Hindi","Mathematics","Science","Social Science","IT","Homework","Revision","Break"],
+  "Class 11":["English","Hindi","Mathematics","Physics","Chemistry","Biology","Computer Science","Homework","Revision","Break"],
+  "Class 12":["English","Hindi","Mathematics","Physics","Chemistry","Biology","Computer Science","Homework","Revision","Break"]
+};
+
+function clockLabel(value) {
+  const [h,m] = value.split(":").map(Number); const suffix = h >= 12 ? "PM" : "AM";
+  const hour = h % 12 || 12; return `${hour}:${String(m).padStart(2,"0")} ${suffix}`;
+}
+function slotToActivity(slot) {
+  const defaultIndex = /^default-(\d{2})$/.exec(slot.id || "");
+  if (defaultIndex) { const original=defaultActivities[Number(defaultIndex[1])-1]; if (original) return [...original,slot.id]; }
+  return [`${clockLabel(slot.start)}–${clockLabel(slot.end)}`, slot.name, slot.subject || slot.name, slot.id];
+}
+function defaultScheduleSlots() {
+  const times = [["14:00","14:30"],["14:30","15:00"],["15:00","15:15"],["15:15","15:45"],["15:45","16:15"],["16:15","16:30"],["16:30","17:00"],["17:00","17:30"],["17:30","17:45"],["17:45","18:15"],["18:15","19:00"],["19:00","20:00"]];
+  return defaultActivities.map((a,i) => ({id:`default-${String(i+1).padStart(2,"0")}`,name:a[1],subject:a[2],start:times[i][0],end:times[i][1]}));
+}
+function activeScheduleSlots() {
+  if (!customTimetable || !customTimetable.enabled) return defaultScheduleSlots();
+  if (customTimetable.mode === "daywise") {
+    const day = WEEK_DAYS[(new Date().getDay()+6)%7];
+    return (customTimetable.days && customTimetable.days[day]) || customTimetable.common || defaultScheduleSlots();
+  }
+  return customTimetable.common || defaultScheduleSlots();
+}
+function setActivitiesFromSlots(slots) {
+  const oldItems = progress && Array.isArray(progress.items) ? progress.items : [];
+  const oldById = new Map(oldItems.map((item,i)=>[item.slotId || activities[i]?.[3] || `default-${String(i+1).padStart(2,"0")}`,item]));
+  activities = slots.map(slotToActivity);
+  const nextItems = activities.map((a,i) => {
+    const old = oldById.get(a[3]);
+    return old ? {...old,slotId:a[3]} : {slotId:a[3],status:"pending",elapsedMs:0,startedAt:null,whatsappUsedAt:null,submittedAt:null,verifiedAt:null};
+  });
+  if (progress) { progress.items = nextItems; progress.date = todayKey; }
+}
+
 
 const STORE_KEY = "ssp_phase2_daily_progress";
 const WHATSAPP_KEY = "ssp_parent_whatsapp";
@@ -624,7 +827,7 @@ function saveTasks() {
     const path = activeChildPath();
     Object.entries(studyTasks).forEach(([key, task]) => {
       const [date,index] = key.split("__");
-      childCollection(path.parentUid,path.childId,"studyTasks").doc(key).set({date,index:Number(index),...task,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true})
+      childCollection(path.parentUid,path.childId,"studyTasks").doc(key).set({date,index:Number.isFinite(Number(index))?Number(index):-1,slotId:index,...task,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true})
         .catch(error => cloudError(error,"Assigned work cloud में save नहीं हुआ।"));
     });
   }
@@ -635,11 +838,14 @@ function saveAutomaticTasks() {
 }
 
 function taskKey(date,index) {
-  return `${date}__${index}`;
+  const slotId = activities[index]?.[3] || String(index);
+  return `${date}__${slotId}`;
 }
 
 function getParentTask(date,index) {
-  return studyTasks[taskKey(date,index)] || null;
+  const stableKey = taskKey(date,index);
+  const legacyKey = `${date}__${index}`;
+  return studyTasks[stableKey] || studyTasks[legacyKey] || null;
 }
 
 function getEffectiveTask(date,index) {
@@ -655,8 +861,8 @@ function getEffectiveTask(date,index) {
 function freshProgress() {
   return {
     date:todayKey,
-    items:activities.map(() => ({
-      status:"pending",
+    items:activities.map(a => ({
+      slotId:a[3], status:"pending",
       elapsedMs:0,
       startedAt:null,
       whatsappUsedAt:null,
@@ -671,8 +877,9 @@ function loadProgress() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
 
-    if (saved && saved.date === todayKey && Array.isArray(saved.items) && saved.items.length === activities.length) {
-      saved.items = saved.items.map(item => ({
+    if (saved && saved.date === todayKey && Array.isArray(saved.items)) {
+      saved.items = saved.items.map((item,i) => ({
+        slotId:item.slotId || defaultScheduleSlots()[i]?.id || `default-${String(i+1).padStart(2,"0")}`,
         status:item.status === "completed" ? "verified" : (item.status || "pending"),
         elapsedMs:Number(item.elapsedMs)||0,
         startedAt:item.startedAt||null,
@@ -909,9 +1116,10 @@ $("removeTaskBtn").addEventListener("click", () => {
 
   const date = $("taskDate").value || todayKey;
   const removeKey = taskKey(date,editingTaskIndex);
-  delete studyTasks[removeKey];
-  if (activeParentUid() && cloudChildId) childCollection(activeParentUid(),cloudChildId,"studyTasks").doc(removeKey).delete()
-    .catch(error => cloudError(error,"Assigned work cloud से remove नहीं हुआ।"));
+  const legacyKey = `${date}__${editingTaskIndex}`;
+  delete studyTasks[removeKey]; delete studyTasks[legacyKey];
+  if (activeParentUid() && cloudChildId) [removeKey,legacyKey].forEach(key => childCollection(activeParentUid(),cloudChildId,"studyTasks").doc(key).delete()
+    .catch(error => cloudError(error,"Assigned work cloud से remove नहीं हुआ।")));
 
   saveTasks();
   taskDialog.close();
@@ -1149,53 +1357,265 @@ async function activateParentCloud() {
   } catch (error) { cloudError(error,"Parent cloud setup नहीं हो पाया।"); }
 }
 
+
 async function activateChildCloud() {
   const path = activeChildPath();
-  if (!path) return;
+
+  if (!path) return false;
+
   clearChildCloudListeners();
   cloudReady = false;
+
   try {
-    const profileSnap = await childDoc(path.parentUid,path.childId).get();
+    const profileSnap = await childDoc(path.parentUid, path.childId).get();
     const profileData = profileSnap.exists ? profileSnap.data() : {};
-    const isParent = cloudRole === "parent" && auth.currentUser?.uid === path.parentUid;
-    const isLinkedChild = cloudRole === "child" && profileData.childUid === auth.currentUser?.uid;
+
+    const isParent =
+      cloudRole === "parent" &&
+      auth.currentUser?.uid === path.parentUid;
+
+    const isLinkedChild =
+      cloudRole === "child" &&
+      profileData.childUid === auth.currentUser?.uid;
+
     if (!profileSnap.exists || (!isParent && !isLinkedChild)) {
       throw new Error("यह device इस Child profile से authorized नहीं है।");
     }
+
     const profile = profileSnap.data();
-    if (profile.parentWhatsapp) localStorage.setItem(WHATSAPP_KEY,profile.parentWhatsapp);
-    const profileUnsub = childDoc(path.parentUid,path.childId).onSnapshot(snapshot => {
+    currentChildClass = profile.className || "Class 4";
+    if ($("topClassPill")) $("topClassPill").textContent = currentChildClass;
+    customTimetable = profile.customTimetable || null;
+    setActivitiesFromSlots(activeScheduleSlots());
+
+    if (profile.parentWhatsapp) {
+      localStorage.setItem(WHATSAPP_KEY, profile.parentWhatsapp);
+    }
+
+    const profileUnsub = childDoc(path.parentUid, path.childId).onSnapshot(snapshot => {
       const latest = snapshot.data();
-      if (latest?.parentWhatsapp) {
-        localStorage.setItem(WHATSAPP_KEY,latest.parentWhatsapp);
-        if (cloudRole === "parent") $("parentWhatsapp").value = latest.parentWhatsapp;
+      if (latest?.className) { currentChildClass = latest.className; const pill = $("topClassPill"); if (pill) pill.textContent = currentChildClass; }
+      if (latest && Object.prototype.hasOwnProperty.call(latest,"customTimetable")) {
+        applyingCloudSnapshot = true;
+        customTimetable = latest.customTimetable || null;
+        const slots = activeScheduleSlots();
+        setActivitiesFromSlots(slots);
+        localStorage.setItem("ssp_custom_timetable_v1", JSON.stringify(customTimetable));
+        applyingCloudSnapshot = false;
       }
-    }, error => cloudError(error,"Child profile updates sync नहीं हो पाए।"));
-    const taskUnsub = childCollection(path.parentUid,path.childId,"studyTasks").onSnapshot(snapshot => {
+
+      if (latest?.parentWhatsapp) {
+        localStorage.setItem(WHATSAPP_KEY, latest.parentWhatsapp);
+
+        if (cloudRole === "parent") {
+          $("parentWhatsapp").value = latest.parentWhatsapp;
+        }
+      }
+    }, error => cloudError(error, "Child profile updates sync नहीं हो पाए।"));
+
+    const taskUnsub = childCollection(path.parentUid, path.childId, "studyTasks").onSnapshot(snapshot => {
       applyingCloudSnapshot = true;
+
       const next = {};
-      snapshot.forEach(doc => { const d=doc.data(); next[doc.id]={title:d.title||"",instructions:d.instructions||"",link:d.link||"",updatedAt:d.updatedAt?.toMillis?.()||Date.now()}; });
-      studyTasks = next; localStorage.setItem(TASKS_KEY,JSON.stringify(studyTasks));
-      applyingCloudSnapshot = false; renderTimetable();
-    }, error => cloudError(error,"Assigned work sync नहीं हो पाया।"));
-    const progressUnsub = childCollection(path.parentUid,path.childId,"dailyProgress").doc(todayKey).onSnapshot(snapshot => {
+
+      snapshot.forEach(doc => {
+        const d = doc.data();
+
+        next[doc.id] = {
+          title: d.title || "",
+          instructions: d.instructions || "",
+          link: d.link || "",
+          updatedAt: d.updatedAt?.toMillis?.() || Date.now()
+        };
+      });
+
+      studyTasks = next;
+      localStorage.setItem(TASKS_KEY, JSON.stringify(studyTasks));
+      applyingCloudSnapshot = false;
+      renderTimetable();
+
+    }, error => cloudError(error, "Assigned work sync नहीं हो पाया।"));
+
+    const progressUnsub = childCollection(path.parentUid, path.childId, "dailyProgress").doc(todayKey).onSnapshot(snapshot => {
       if (!snapshot.exists) return;
-      const data=snapshot.data();
-      if (!Array.isArray(data.items) || data.items.length !== activities.length) return;
-      applyingCloudSnapshot=true;
-      progress={date:todayKey,items:data.items,stars:Number(data.stars)||0};
-      localStorage.setItem(STORE_KEY,JSON.stringify(progress));
-      applyingCloudSnapshot=false; renderTimetable();
-    }, error => cloudError(error,"Study progress sync नहीं हो पाया।"));
-    childCloudUnsubscribers.push(profileUnsub,taskUnsub,progressUnsub);
+
+      const data = snapshot.data();
+
+      if (!Array.isArray(data.items) || data.items.length > 40) return;
+
+      applyingCloudSnapshot = true;
+      progress = {
+        date: todayKey,
+        items: data.items.map((item,i)=>({...item,slotId:item.slotId || defaultScheduleSlots()[i]?.id || `default-${String(i+1).padStart(2,"0")}`})),
+        stars: Number(data.stars) || 0
+      };
+      setActivitiesFromSlots(activeScheduleSlots());
+      localStorage.setItem(STORE_KEY, JSON.stringify(progress));
+      applyingCloudSnapshot = false;
+      renderTimetable();
+
+    }, error => cloudError(error, "Study progress sync नहीं हो पाया।"));
+
+    childCloudUnsubscribers.push(profileUnsub, taskUnsub, progressUnsub);
+
     cloudReady = true;
-    childCollection(path.parentUid,path.childId,"dailyProgress").doc(todayKey).get().then(snap => {
-      if (!snap.exists) childCollection(path.parentUid,path.childId,"dailyProgress").doc(todayKey).set({date:todayKey,items:freshProgress().items,stars:0,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-    }).catch(error => cloudError(error,"आज का progress document तैयार नहीं हुआ।"));
-    if (cloudRole === "child") $("childView").querySelector(".page-heading h1").textContent = "Hello, " + (profile.name || "Learner") + "! 👋";
+
+    childCollection(path.parentUid, path.childId, "dailyProgress").doc(todayKey).get().then(snap => {
+      if (!snap.exists) {
+        return childCollection(path.parentUid, path.childId, "dailyProgress").doc(todayKey).set({
+          date: todayKey,
+          items: freshProgress().items,
+          stars: 0,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      }
+    }).catch(error => cloudError(error, "आज का progress document तैयार नहीं हुआ।"));
+
+    if (cloudRole === "child") {
+      $("childView").querySelector(".page-heading h1").textContent =
+        "Hello, " + (profile.name || "Learner") + "! 👋";
+      currentChildClass = profile.className || "Class 4";
+      if ($("topClassPill")) $("topClassPill").textContent = currentChildClass;
+    }
+
     renderTimetable();
-  } catch (error) { cloudError(error,"Child profile load नहीं हो पाया।"); }
+
+    return true;
+
+  } catch (error) {
+    clearChildCloudListeners();
+    cloudReady = false;
+    cloudError(error, "Child profile load नहीं हो पाया।");
+    return false;
+  }
 }
+
+
+// Custom timetable editor and shared Child class
+const timetableDialog = $("timetableDialog");
+const timetableForm = $("timetableForm");
+function cloneSlots(slots) { return (slots || []).map(slot => ({...slot})); }
+function openTimetableEditorFor(child) {
+  if (!child) return;
+  timetableTargetChildId = child.id;
+  const select = $("timetableChildSelect");
+  select.innerHTML = "";
+  children.forEach(c => { const opt=document.createElement("option"); opt.value=c.id; opt.textContent=c.name; select.append(opt); });
+  select.value = child.id;
+  $("timetableClassSelect").value = child.className || "Class 4";
+  customTimetable = customTimetable || null;
+  timetableDraftCommon = cloneSlots(customTimetable?.common || defaultScheduleSlots());
+  timetableDraftDays = {};
+  Object.entries(customTimetable?.days || {}).forEach(([day,slots])=>timetableDraftDays[day]=cloneSlots(slots));
+  timetableEditMode = customTimetable?.mode || "common";
+  timetableEditDay = "Monday";
+  renderTimetableEditor();
+  $("timetableSaveNote").textContent = "";
+  timetableDialog.showModal();
+}
+$("openTimetableEditor").addEventListener("click", () => {
+  if (!children.length) { alert("पहले Add child से Child profile बनाएँ।"); return; }
+  const child = children.find(c=>c.id===cloudChildId) || children[0];
+  cloudChildId = child.id;
+  activateChildCloud().then(()=>openTimetableEditorFor(child));
+});
+$("timetableChildSelect").addEventListener("change", async () => {
+  const child = children.find(c=>c.id===$("timetableChildSelect").value);
+  if (!child) return;
+  timetableTargetChildId=child.id; cloudChildId=child.id;
+  await activateChildCloud();
+  const snap=await childDoc(activeParentUid(),child.id).get();
+  const d=snap.data()||{}; currentChildClass=d.className||child.className||"Class 4";
+  customTimetable=d.customTimetable||null;
+  $("timetableClassSelect").value=currentChildClass;
+  timetableDraftCommon=cloneSlots(customTimetable?.common||defaultScheduleSlots());
+  timetableDraftDays={}; Object.entries(customTimetable?.days||{}).forEach(([day,slots])=>timetableDraftDays[day]=cloneSlots(slots));
+  timetableEditMode=customTimetable?.mode||"common"; timetableEditDay="Monday"; renderTimetableEditor();
+});
+function editorCurrentSlots() {
+  if (timetableEditMode === "common") return timetableDraftCommon;
+  if (!timetableDraftDays[timetableEditDay]) timetableDraftDays[timetableEditDay] = cloneSlots(timetableDraftCommon);
+  return timetableDraftDays[timetableEditDay];
+}
+function renderTimetableEditor() {
+  $("commonModeBtn").classList.toggle("active",timetableEditMode==="common");
+  $("daywiseModeBtn").classList.toggle("active",timetableEditMode==="daywise");
+  $("timetableDayTabs").classList.toggle("hidden",timetableEditMode!=="daywise");
+  $("resetDayTimetable").classList.toggle("hidden",timetableEditMode!=="daywise");
+  $("timetableModeNote").textContent = timetableEditMode==="common" ? "एक common timetable पूरे सप्ताह लागू होगा।" : "हर दिन Common Timetable से शुरू होगा। किसी दिन को बदलने पर बदलाव केवल उसी दिन लागू होगा।";
+  const tabs=$("timetableDayTabs"); tabs.innerHTML="";
+  WEEK_DAYS.forEach(day=>{ const b=document.createElement("button"); b.type="button"; b.className="small-btn"+(day===timetableEditDay?" active":""); b.textContent=day; b.addEventListener("click",()=>{if(!saveVisibleEditorSlots())return;timetableEditDay=day;renderTimetableEditor();}); tabs.append(b); });
+  const wrap=$("timetableRows"); wrap.innerHTML="";
+  editorCurrentSlots().forEach((slot,index)=>{
+    const row=document.createElement("div"); row.className="timetable-edit-row";
+    const subject=document.createElement("select"); subject.className="timetable-subject";
+    const choices=CLASS_SUBJECTS[$("timetableClassSelect").value] || CLASS_SUBJECTS["Class 4"];
+    const placeholder=document.createElement("option"); placeholder.value=""; placeholder.textContent="Select subject / activity"; subject.append(placeholder);
+    choices.forEach(value=>{const o=document.createElement("option");o.value=value;o.textContent=value;subject.append(o);});
+    const custom=document.createElement("option");custom.value="__custom__";custom.textContent="Type custom name…";subject.append(custom);
+    subject.value=choices.includes(slot.subject)?slot.subject:(slot.subject?"__custom__":"");
+    const name=document.createElement("input"); name.className="timetable-name"; name.maxLength=60; name.placeholder="Subject / Activity name"; name.value=slot.name||"";
+    if(subject.value!=="__custom__" && slot.subject && choices.includes(slot.subject)) name.value=slot.name;
+    subject.addEventListener("change",()=>{ if(subject.value==="__custom__"){name.value="";name.focus();} else if(subject.value){name.value=subject.value;}});
+    const start=document.createElement("input"); start.type="time"; start.className="timetable-start"; start.value=slot.start||"14:00";
+    const end=document.createElement("input"); end.type="time"; end.className="timetable-end"; end.value=slot.end||"14:30";
+    const del=document.createElement("button"); del.type="button"; del.className="small-btn timetable-delete"; del.textContent="Delete"; del.addEventListener("click",()=>{const arr=editorCurrentSlots();arr.splice(index,1);renderTimetableEditor();});
+    row.append(name,subject,start,end,del); wrap.append(row);
+  });
+}
+function collectEditorSlots() {
+  const rows=[...$("timetableRows").querySelectorAll(".timetable-edit-row")];
+  const slots=rows.map(row=>({
+    id:row.dataset.slotId || (crypto.randomUUID?crypto.randomUUID():`slot-${Date.now()}-${Math.random().toString(36).slice(2,8)}`),
+    name:row.querySelector(".timetable-name").value.trim(),
+    subject:row.querySelector(".timetable-subject").value==="__custom__"?row.querySelector(".timetable-name").value.trim():row.querySelector(".timetable-subject").value,
+    start:row.querySelector(".timetable-start").value,end:row.querySelector(".timetable-end").value
+  }));
+  // Keep IDs stable by matching the displayed row order to its source draft.
+  const source=editorCurrentSlots(); slots.forEach((slot,i)=>{if(source[i]?.id)slot.id=source[i].id;});
+  return slots;
+}
+function saveVisibleEditorSlots() {
+  const slots=collectEditorSlots();
+  if(slots.length>40){alert("एक timetable में अधिकतम 40 activities रखी जा सकती हैं।");return false;}
+  if(slots.length===0){alert("Timetable में कम से कम एक activity रखें।");return false;}
+  if(slots.some(s=>!s.name||!s.start||!s.end)){alert("हर slot का Subject / Activity, Start Time और End Time भरें।");return false;}
+  for(const slot of slots){if(slot.start>=slot.end){alert(`${slot.name}: End Time, Start Time के बाद होना चाहिए।`);return false;}}
+  const sorted=[...slots].sort((a,b)=>a.start.localeCompare(b.start));
+  for(let i=1;i<sorted.length;i++){if(sorted[i].start<sorted[i-1].end){alert(`${sorted[i-1].name} और ${sorted[i].name} के समय आपस में overlap कर रहे हैं।`);return false;}}
+  if(timetableEditMode==="common") timetableDraftCommon=slots;
+  else if (JSON.stringify(slots) === JSON.stringify(timetableDraftCommon)) delete timetableDraftDays[timetableEditDay];
+  else timetableDraftDays[timetableEditDay]=slots;
+  return true;
+}
+$("commonModeBtn").addEventListener("click",()=>{if(!saveVisibleEditorSlots())return;timetableEditMode="common";renderTimetableEditor();});
+$("daywiseModeBtn").addEventListener("click",()=>{if(!saveVisibleEditorSlots())return;timetableEditMode="daywise";renderTimetableEditor();});
+$("timetableClassSelect").addEventListener("change",()=>{if(saveVisibleEditorSlots())renderTimetableEditor();});
+$("addTimetableSlot").addEventListener("click",()=>{if(!saveVisibleEditorSlots())return;editorCurrentSlots().push({id:crypto.randomUUID?crypto.randomUUID():`slot-${Date.now()}`,name:"",subject:"",start:"14:00",end:"14:30"});renderTimetableEditor();});
+$("resetDayTimetable").addEventListener("click",()=>{delete timetableDraftDays[timetableEditDay];renderTimetableEditor();});
+$("restoreDefaultTimetable").addEventListener("click",async()=>{
+  if(!confirm("Default 12 timetable boxes वापस लाएँ? आपकी बनाई हुई timetable configuration सुरक्षित रहेगी, लेकिन अभी Child को default timetable दिखेगा।"))return;
+  if(!activeParentUid()||!timetableTargetChildId)return;
+  try{await childDoc(activeParentUid(),timetableTargetChildId).set({customTimetable:{...(customTimetable||{}),enabled:false},updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+    customTimetable={...(customTimetable||{}),enabled:false};setActivitiesFromSlots(defaultScheduleSlots());renderTimetable();$("timetableSaveNote").textContent="Default 12-box timetable restore हो गया।";
+  }catch(e){cloudError(e,"Default timetable restore नहीं हुआ।");}
+});
+$("saveCustomTimetable").addEventListener("click",async()=>{
+  if(!saveVisibleEditorSlots())return;
+  const className=$("timetableClassSelect").value;
+  const config={enabled:true,mode:timetableEditMode,common:cloneSlots(timetableDraftCommon),days:cloneSlotsMap(timetableDraftDays),updatedAt:Date.now()};
+  if(!config.common.length){alert("Common Timetable में कम से कम एक activity रखें।");return;}
+  if(timetableEditMode==="daywise" && !Object.keys(config.days).length){/* all days inherit common until customized */}
+  if(!activeParentUid()||!timetableTargetChildId){alert("Child profile select नहीं हुआ।");return;}
+  try{
+    await childDoc(activeParentUid(),timetableTargetChildId).set({className,customTimetable:config,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+    const local=children.find(c=>c.id===timetableTargetChildId);if(local)local.className=className;saveChildren();renderChildren();
+    currentChildClass=className;if($("topClassPill"))$("topClassPill").textContent=className;
+    customTimetable=config;setActivitiesFromSlots(activeScheduleSlots());saveProgress();renderTimetable();
+    $("timetableSaveNote").textContent="Timetable और Child की Class सफलतापूर्वक save हो गई।";
+  }catch(e){cloudError(e,"Timetable / Class Firebase में save नहीं हो पाए।");}
+});
+function cloneSlotsMap(map){const out={};Object.entries(map||{}).forEach(([day,slots])=>out[day]=cloneSlots(slots));return out;}
 
 renderChildren();
 renderTimetable();
